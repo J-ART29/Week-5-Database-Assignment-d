@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Week 5 SQL Assignment</title>
+<style>
+:root{--bg:#fafaf7;--card:#fff;--ink:#1c1c1a;--mute:#6b6b66;--line:#e2e1db;--acc:#2f6f5e;--accfg:#fff;--code:#f1f0ea;--err:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171716;--card:#222220;--ink:#ecebe5;--mute:#9a9992;--line:#38372f;--acc:#6fc3ab;--accfg:#102019;--code:#1a1a18;--err:#ff8a80}}
+:root[data-theme="dark"]{--bg:#171716;--card:#222220;--ink:#ecebe5;--mute:#9a9992;--line:#38372f;--acc:#6fc3ab;--accfg:#102019;--code:#1a1a18;--err:#ff8a80}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.6rem;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 16px}
+.note{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:.9rem;color:var(--mute);margin-bottom:16px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{font-size:1.05rem;margin:0 0 4px}
+.card p{margin:0 0 10px;color:var(--mute);font-size:.95rem}
+textarea{width:100%;box-sizing:border-box;min-height:96px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;background:var(--code);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+button{font:inherit;font-size:.9rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 14px;cursor:pointer}
+button.p{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+.out{overflow-x:auto;margin-top:6px}
+table{border-collapse:collapse;font-size:.88rem;min-width:100%}
+th,td{border:1px solid var(--line);padding:5px 9px;text-align:left;white-space:nowrap}
+th{background:var(--code)}
+.err{color:var(--err);font-size:.9rem}
+.meta{color:var(--mute);font-size:.8rem;margin-top:4px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+</style>
+
+</head>
+<body>
+<main>
+<h1>Week 5: Database Indexing and Optimization</h1>
+<p class="sub">Four questions on indexes and user accounts. Edit any statement and run it.</p>
+<div class="note">Statements run against a tiny practice server in your browser (a customers table with indexes PRIMARY, IdxPhone and IdxCountry, and no users yet), not your real MySQL. Run the questions in order: Question 3 needs the user from Question 2. Supported: DROP INDEX, SHOW INDEX, CREATE USER, GRANT, ALTER USER, SHOW GRANTS.</div>
+<div class="bar"><button class="p" id="runAll">Run all</button><button id="resetAll">Reset all</button><button id="copyAll">Copy all SQL</button><span class="meta" id="status"></span></div>
+<div id="qs"></div>
+<div class="card"><h2>Practice server state</h2><div class="out" id="tview"></div></div>
+</main>
+<script>
+var st,Q=[
+{t:'Question 1: Drop an index',d:'Drop the index named IdxPhone from the customers table.',s:'DROP INDEX IdxPhone ON customers;\n\nSHOW INDEX FROM customers;'},
+{t:'Question 2: Create a user',d:"Create the user bob with the password S$cu3r3!, restricted to the localhost hostname.",s:"CREATE USER 'bob'@'localhost' IDENTIFIED BY 'S$cu3r3!';"},
+{t:'Question 3: Grant INSERT on salesDB',d:'Grant the INSERT privilege to bob on the salesDB database.',s:"GRANT INSERT ON salesDB.* TO 'bob'@'localhost';\n\nSHOW GRANTS FOR 'bob'@'localhost';"},
+{t:'Question 4: Change bob\u2019s password',d:'Change the password for bob to P$55!23.',s:"ALTER USER 'bob'@'localhost' IDENTIFIED BY 'P$55!23';"}
+];
+function reset(){st={idx:['PRIMARY','IdxPhone','IdxCountry'],users:{},grants:{}}}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function key(u,h){return u+'@'+h}
+function one(sql){var m,k;
+if(m=sql.match(/^drop index (\w+) on (\w+)$/i)){if(m[2].toLowerCase()!=='customers')throw new Error("Table '"+m[2]+"' doesn't exist in this practice database (try customers).");
+var i=st.idx.findIndex(function(x){return x.toLowerCase()===m[1].toLowerCase()});if(i<0||st.idx[i]==='PRIMARY')throw new Error("Can't DROP '"+m[1]+"'; check that column/key exists.");st.idx.splice(i,1);return{msg:'Query OK, index '+m[1]+' dropped.'}}
+if(/^show index from customers$/i.test(sql))return{cols:['Table','Key_name'],rows:st.idx.map(function(x){return['customers',x]})};
+if(m=sql.match(/^create user '(\w+)'@'(\w+)' identified by '(.+)'$/i)){k=key(m[1],m[2]);if(st.users[k])throw new Error("Operation CREATE USER failed for '"+m[1]+"'@'"+m[2]+"'.");st.users[k]=m[3];st.grants[k]=[];return{msg:"Query OK, user '"+m[1]+"'@'"+m[2]+"' created."}}
+if(m=sql.match(/^grant (.+?) on (\w+)\.\* to '(\w+)'@'(\w+)'$/i)){k=key(m[3],m[4]);if(!st.users[k])throw new Error("You are not allowed to create a user with GRANT. Create '"+m[3]+"'@'"+m[4]+"' first.");st.grants[k].push(m[1].toUpperCase()+' ON `'+m[2]+'`.*');return{msg:'Query OK, privilege granted.'}}
+if(m=sql.match(/^alter user '(\w+)'@'(\w+)' identified by '(.+)'$/i)||sql.match(/^set password for '(\w+)'@'(\w+)' ?= ?'(.+)'$/i)){k=key(m[1],m[2]);if(!st.users[k])throw new Error("Operation ALTER USER failed for '"+m[1]+"'@'"+m[2]+"'.");st.users[k]=m[3];return{msg:'Query OK, password changed.'}}
+if(m=sql.match(/^show grants for '(\w+)'@'(\w+)'$/i)){k=key(m[1],m[2]);if(!st.users[k])throw new Error("There is no such grant defined for user '"+m[1]+"' on host '"+m[2]+"'.");
+return{cols:['Grants for '+k],rows:[['GRANT USAGE ON *.* TO `'+m[1]+'`@`'+m[2]+'`']].concat(st.grants[k].map(function(g){return['GRANT '+g.replace(' ON ',' ON ')+' TO `'+m[1]+'`@`'+m[2]+'`']}))}}
+throw new Error('Unsupported or invalid statement: '+sql)}
+function tbl(r){return '<table><tr>'+r.cols.map(function(c){return '<th>'+esc(c)+'</th>'}).join('')+'</tr>'+r.rows.map(function(x){return '<tr>'+x.map(function(v){return '<td>'+esc(v)+'</td>'}).join('')+'</tr>'}).join('')+'</table>'}
+function run(i){var o=document.getElementById('o'+i),h='';
+try{document.getElementById('t'+i).value.replace(/--.*$/gm,'').split(';').forEach(function(s){s=s.replace(/\s+/g,' ').trim();if(!s)return;var r=one(s);h+=r.msg?'<div class="meta">'+esc(r.msg)+'</div>':tbl(r)})}catch(e){h+='<div class="err">'+esc(e.message)+'</div>'}
+o.innerHTML=h;view()}
+function view(){document.getElementById('tview').innerHTML='<div class="meta">Indexes on customers: '+esc(st.idx.join(', '))+'</div><div class="meta">Users: '+(Object.keys(st.users).join(', ')||'none')+'</div>'}
+var host=document.getElementById('qs');
+Q.forEach(function(q,i){var c=document.createElement('div');c.className='card';
+c.innerHTML='<h2>'+q.t+'</h2><p>'+q.d+'</p><textarea id="t'+i+'" spellcheck="false">'+esc(q.s)+'</textarea><div class="row"><button class="p" data-run="'+i+'">Run</button><button data-reset="'+i+'">Reset</button></div><div class="out" id="o'+i+'"></div>';host.appendChild(c)});
+host.addEventListener('click',function(e){var a=e.target.getAttribute('data-run'),b=e.target.getAttribute('data-reset');if(a!==null)run(+a);if(b!==null)document.getElementById('t'+b).value=Q[+b].s});
+var S=document.getElementById('status');
+function all(){reset();Q.forEach(function(_,i){run(i)})}
+document.getElementById('runAll').onclick=function(){all();S.textContent='Ran all in order on a fresh practice server.'};
+document.getElementById('resetAll').onclick=function(){Q.forEach(function(q,i){document.getElementById('t'+i).value=q.s});all();S.textContent='Reset to solutions.'};
+document.getElementById('copyAll').onclick=function(){var txt=Q.map(function(q,i){return '-- '+q.t+'\n'+document.getElementById('t'+i).value}).join('\n\n');try{navigator.clipboard.writeText(txt).then(function(){S.textContent='Copied.'},function(){S.textContent='Copy blocked by the browser.'})}catch(e){S.textContent='Copy blocked by the browser.'}};
+reset();all();
+</script>
+</body>
+</html>
